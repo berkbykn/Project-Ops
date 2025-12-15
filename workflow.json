@@ -1,0 +1,133 @@
+{
+  "name": "Linear to Slack Weekly Task Status Report",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0,
+              "triggerAtDay": [
+                1
+              ]
+            }
+          ]
+        }
+      },
+      "id": "e30a5c20-schedule-trigger",
+      "name": "Monday 9AM Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "issue",
+        "operation": "getAll",
+        "limit": 50,
+        "filters": {
+          "state": {
+            "name": [
+              "In Progress",
+              "Todo",
+              "Review"
+            ]
+          }
+        },
+        "additionalFields": {
+          "includeArchived": false
+        }
+      },
+      "id": "8f2b1a40-linear-get-issues",
+      "name": "Fetch Linear Issues",
+      "type": "n8n-nodes-base.linear",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ],
+      "credentials": {
+        "linearApi": {
+          "id": "YOUR_LINEAR_CREDENTIAL_ID",
+          "name": "Linear API Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Initialize the Slack message header\nlet message = \"*Weekly Sprint Snapshot* 🚀\\nHere is the status of active tasks for this week:\\n\\n\";\n\n// Linear Priority Mapping\nconst priorityMap = {\n  0: 'No Priority',\n  1: '🔴 Urgent',\n  2: '🟠 High',\n  3: '🟡 Medium',\n  4: '🔵 Low'\n};\n\n// Loop through all items returned by the Linear Node\nfor (const item of items) {\n  const task = item.json;\n  \n  // Handle potential null values safely\n  const title = task.title;\n  const createdDate = task.createdAt ? task.createdAt.split('T')[0] : 'Unknown';\n  // Note: Linear API often returns objects for assignee/project. Adjust based on raw data.\n  const assignee = task.assignee ? task.assignee.email : 'Unassigned';\n  const project = task.project ? task.project.name : 'No Project';\n  const estimate = task.estimate || '-';\n  const priority = priorityMap[task.priority] || 'Unknown';\n  const targetDate = task.dueDate ? task.dueDate : 'No Target Date set';\n  \n  // --- Requirement 1: Task Summary ---\n  message += `*${title}* (${project})\\n`;\n  message += `> 👤 *Assignee:* ${assignee} | ⏳ *Est:* ${estimate} pts\\n`;\n  message += `> 🚦 *Priority:* ${priority} | 📅 *Created:* ${createdDate}\\n`;\n  \n  // --- Requirement 2: Completion Summary ---\n  // We highlight the target date specifically here to show 'when' it will be done.\n  if (task.dueDate) {\n      message += `> 🎯 *Target Completion:* ${targetDate}\\n`;\n  } else {\n      message += `> 🎯 *Target Completion:* TBD\\n`;\n  }\n  \n  message += \"\\n\"; // Spacer between tasks\n}\n\n// Return the single constructed string to be sent to Slack\nreturn [{ json: { slackMessage: message } }];"
+      },
+      "id": "d1c4e5f6-data-transformation",
+      "name": "Format Report (JS)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "channel": "project-updates",
+        "text": "={{ $json.slackMessage }}",
+        "otherOptions": {
+          "mrkdwn": true
+        }
+      },
+      "id": "a7b8c9d0-slack-sender",
+      "name": "Send to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [
+        1120,
+        300
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "YOUR_SLACK_CREDENTIAL_ID",
+          "name": "Slack API Account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Monday 9AM Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch Linear Issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Linear Issues": {
+      "main": [
+        [
+          {
+            "node": "Format Report (JS)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Report (JS)": {
+      "main": [
+        [
+          {
+            "node": "Send to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
